@@ -410,6 +410,61 @@ def classify_structure(entries):
     return out
 
 
+def _find_facet_lists(value):
+    """Collect every list of facets inside a parsed reply (nested dicts and
+    JSON-encoded strings included)."""
+    if isinstance(value, list):
+        return [value]
+    if isinstance(value, str) and value.strip().startswith(("[", "{")):
+        try:
+            return _find_facet_lists(json.loads(value))
+        except json.JSONDecodeError:
+            return []
+    if isinstance(value, dict):
+        return [lst for v in value.values() for lst in _find_facet_lists(v)]
+    return []
+
+
+def _is_sentence(text):
+    return isinstance(text, str) and len(text) >= 20 and " " in text.strip()
+
+
+def normalize_decompose(text):
+    """Turn a pass-2 (decompose) reply into a bare JSON array of facet strings.
+
+    With response_format json_object the judge must answer with an object, and
+    Ai2's _coerce_facets turns an object without a list value into facets made
+    of its keys and values: {"empty": true} became the two over-scaffolding
+    "facets" "empty" and "True". Here we keep any list found in the reply
+    (also nested or JSON-encoded), keep a key/value "cram" only when it is made
+    of real sentences, and otherwise return an empty list.
+    Returns (normalized_text, changed).
+    """
+    try:
+        parsed = json.loads(text) if text.strip() else []
+    except json.JSONDecodeError:
+        match = re.search(r"\[.*\]", text, re.DOTALL)
+        try:
+            parsed = json.loads(match.group(0)) if match else []
+        except json.JSONDecodeError:
+            parsed = []
+    if isinstance(parsed, list):
+        facets = parsed
+    elif isinstance(parsed, dict):
+        lists = _find_facet_lists(parsed)
+        if lists:
+            facets = [item for lst in lists for item in lst]
+        else:
+            cram = [x for kv in parsed.items() for x in kv]
+            facets = cram if cram and all(_is_sentence(x) for x in cram) else []
+    else:
+        facets = []
+    facets = [str(f).strip() for f in facets
+              if isinstance(f, str) and f.strip() and f.strip() not in ("[]", "None", "null")]
+    normalized = json.dumps(facets, ensure_ascii=False)
+    return normalized, normalized != text.strip()
+
+
 def run_batch(client, entries, json_mode=True, **kwargs):
     """Replacement for run_batch(): for our clients, send the judge entries as normal
     requests, JUDGE_CONCURRENCY at a time (the gateway has no batch API).
@@ -432,6 +487,10 @@ def run_batch(client, entries, json_mode=True, **kwargs):
             resp = client.generate(prompt, cacheable_prefix=prefix, max_tokens=max_tokens,
                                    json_mode=entry_json and json_mode)
             cleaned = strip_code_fence(resp.text)
+            if name == "scorer_decompose":
+                cleaned, changed = normalize_decompose(cleaned)
+                if changed:
+                    resp.info = {**(resp.info or {}), "decompose_normalized": True}
             log_raw(name, key, resp.text, cleaned, resp.info)
             result = {"text": cleaned, "usage": resp.usage}
         except Exception as exc:  # noqa: BLE001 -- the scorer handles failed entries
