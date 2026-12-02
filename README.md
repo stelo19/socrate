@@ -95,6 +95,15 @@ Goal: check whether newer open tutors give the same picture as the paper, on the
 Tutors `qwen3.6` and `gemma4` are in `configs/models.yaml`; student and judge stay GLM on the gateway
 (so each person needs their own gateway key in `.env`).
 
+Before you start:
+- use `main` once PR #1 is merged (until then: `git checkout classifier-and-eurecom-runs`); it contains the
+  fix for judge pass 2, without which the over-scaffolding numbers are wrong;
+- the `qwen3.6` / `gemma4` entries have **not been tested live yet** (we have no vLLM machine): after starting
+  the servers, check the served names with `curl -s localhost:8002/v1/models` and fix `.env` if they differ;
+- a run's folder name contains the start date (`results/<tutor>_<mode>_<subset>_<YYYYMMDD>`): to resume a run
+  on a later day, rename its folders to today's date first, e.g.
+  `for d in results/*_full_520_20261203; do mv "$d" "${d%_20261203}_$(date +%Y%m%d)"; done`.
+
 ```bash
 # 0. once: clone, install (step 1), .env with EURECOM_API_KEY / EURECOM_BASE_URL / HF_TOKEN, then
 pip install vllm
@@ -122,7 +131,8 @@ python scripts/compare_runs.py --data_path subsets/full_520 --out reports/compar
 Size of the job: 520 moments × 2 prompts × 2 tutors = 2,080 replays. With a GPU tutor about 39k gateway tokens
 per replay (student + judge), so roughly 80M tokens on the gateway: check the gateway quota first, and start
 with `--modes plain` on one tutor to measure the speed. To cut the judge cost, pass 3 can be done by the trained
-classifier (`STRUCTURE_CLASSIFIER=models/structure_clf_tfidf`, see below).
+classifier (`STRUCTURE_CLASSIFIER=models/structure_clf_tfidf`, see below; train it first, ~1 min on CPU:
+`python scripts/structure_classifier.py train --encoder tfidf --clf logreg --out models/structure_clf_tfidf`).
 
 ### 5. Compare
 
@@ -158,6 +168,7 @@ python scripts/structure_classifier.py train --clf logreg --out models/structure
 python scripts/structure_classifier.py train --clf svm --out models/structure_clf_svm
 python scripts/structure_classifier.py train --clf mlp --out models/structure_clf_mlp
 python scripts/structure_classifier.py train --encoder tfidf --clf logreg --out models/structure_clf_tfidf   # best, ~1 min
+python scripts/structure_classifier.py train --limit 5 --finetune-epochs 1 --out models/structure_clf_ft_smoke   # GPU: check the fine-tuning code first
 python scripts/structure_classifier.py train --finetune-epochs 3 --out models/structure_clf_ft   # GPU
 ```
 
@@ -167,6 +178,13 @@ labels next to the judge's. If those match, pass 3 can be replaced. To use it in
 
 ```bash
 STRUCTURE_CLASSIFIER=models/structure_clf_tfidf python scripts/run_benchmark.py run ...   # passes 1-2 stay the LLM
+```
+
+To check it on our own runs first (offline, same pass-2 facets, judge's pass 3 vs classifier):
+
+```bash
+python scripts/clf_vs_judge.py --runs "*subset_50*" --data_path subsets/subset_50 \
+    --model models/structure_clf_tfidf --out reports/clf_vs_judge_subset_50.md
 ```
 
 The classifier's answers are logged in `logs/judge_raw.jsonl` with `"source": "classifier"`. Trained models
