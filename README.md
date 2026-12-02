@@ -89,6 +89,41 @@ vllm serve meta-llama/Llama-3.1-8B-Instruct --port 8001 --max-model-len 32768   
 
 Ollama (laptop): install it, then `ollama pull llama3.2:3b` and `ollama pull qwen2.5:3b`.
 
+### 4b. On the EURECOM GPU machines: Qwen 3.6 and Gemma 4 on all 520 moments
+
+Goal: check whether newer open tutors give the same picture as the paper, on the full benchmark.
+Tutors `qwen3.6` and `gemma4` are in `configs/models.yaml`; student and judge stay GLM on the gateway
+(so each person needs their own gateway key in `.env`).
+
+```bash
+# 0. once: clone, install (step 1), .env with EURECOM_API_KEY / EURECOM_BASE_URL / HF_TOKEN, then
+pip install vllm
+python scripts/test_gateway.py                       # key works, glm-5.3-flash listed
+
+# 1. the full benchmark as a "subset" (all 520 moments)
+python scripts/make_subset.py --n 520 --out subsets/full_520
+
+# 2. serve the tutors (one GPU each, or one after the other; the 27B/31B dense models need ~60-70 GB
+#    in 16-bit: use 2 GPUs with --tensor-parallel-size 2, or the FP8 / smaller variants)
+vllm serve Qwen/Qwen3.6-27B      --port 8002 --max-model-len 32768 &
+vllm serve google/gemma-4-31B-it --port 8003 --max-model-len 32768 &
+#    other size? put the served name in .env:  QWEN36_MODEL=...  GEMMA4_MODEL=...
+#    other machine? put the URL in .env:       VLLM_QWEN36_URL=http://host:8002/v1  VLLM_GEMMA4_URL=...
+
+# 3. run (resumable: re-run the same command the same day to continue)
+python scripts/run_benchmark.py run --config configs/socrate_config.yaml \
+    --tutors qwen3.6 gemma4 --modes plain scaffolding_rigor \
+    --data_path subsets/full_520 --concurrency 8 --log-file run_520.log
+
+# 4. table
+python scripts/compare_runs.py --data_path subsets/full_520 --out reports/comparison_520
+```
+
+Size of the job: 520 moments × 2 prompts × 2 tutors = 2,080 replays. With a GPU tutor about 39k gateway tokens
+per replay (student + judge), so roughly 80M tokens on the gateway: check the gateway quota first, and start
+with `--modes plain` on one tutor to measure the speed. To cut the judge cost, pass 3 can be done by the trained
+classifier (`STRUCTURE_CLASSIFIER=models/structure_clf`, see below).
+
 ### 5. Compare
 
 ```bash
@@ -106,6 +141,45 @@ python scripts/publish_hf.py --repo <hf-user>/socrate-tutormoments --runs "*pilo
 ```
 
 ---
+
+### 7. Trained classifier for the judge's last step (pass 3, "structure")
+
+The judge's pass 3 only reads the list of tutor actions written by pass 2 and answers
+`{"scaffolding": yes/no, "rigor": yes/no}`. `scripts/structure_classifier.py` learns that answer from the
+7,280 replays already judged by the paper's judge (Claude Opus) in the dataset: Sentence-BERT
+(`all-MiniLM-L6-v2`) embeddings + logistic regression / SVM / MLP, or Sentence-BERT fine-tuned end to end.
+No API calls. Easiest on Google Colab: open
+[`notebooks/structure_classifier_colab.ipynb`](notebooks/structure_classifier_colab.ipynb).
+
+```bash
+pip install sentence-transformers scikit-learn
+python scripts/structure_classifier.py train --limit 5 --out models/structure_clf_smoke   # smoke test, seconds
+python scripts/structure_classifier.py train --clf logreg --out models/structure_clf      # full, ~10 min on CPU
+python scripts/structure_classifier.py train --clf svm --out models/structure_clf_svm
+python scripts/structure_classifier.py train --clf mlp --out models/structure_clf_mlp
+python scripts/structure_classifier.py train --finetune-epochs 3 --out models/structure_clf_ft   # GPU
+```
+
+Each run writes `reports/<name>.md`: agreement with the paper's judge (accuracy, F1, Cohen's kappa, confusion
+matrix; 5-fold cross-validation split by session) and S/R per tutor × prompt recomputed with the classifier's
+labels next to the judge's. If those match, pass 3 can be replaced. To use it in a run:
+
+```bash
+STRUCTURE_CLASSIFIER=models/structure_clf python scripts/run_benchmark.py run ...   # passes 1-2 stay the LLM
+```
+
+The classifier's answers are logged in `logs/judge_raw.jsonl` with `"source": "classifier"`. Trained models
+(`models/`) are not committed: share the folder (or re-train, results are reproducible).
+
+### 8. Reviewing conversations (plain vs scaffolding_rigor)
+
+```bash
+python scripts/review_pairs.py --plain results/glm_plain_pilot_10_20261119 \
+    --sr results/glm_scaffolding_rigor_pilot_10_20261119
+```
+
+Writes `export/review/<tutor>_<subset>.md` (both replays + everything the judge said, side by side; contains
+conversations, private) and `reports/review_<tutor>_<subset>.csv` (labels and reasons only, can be committed).
 
 ## Repository structure
 
@@ -132,7 +206,9 @@ socrate/
 │   ├── <run>/transcripts/, scores/, taxonomy/   per-moment files (local only: sessions with minors)
 │   ├── table8_recomputed.csv paper Table 8 recomputed, with confidence intervals
 │   └── dataset_inventory.txt
-├── reports/                  comparison tables and charts (comparison_10.md / .csv / .png, ...)
+├── reports/                  comparison tables and charts, classifier reports, review summaries
+├── notebooks/                structure_classifier_colab.ipynb (train the pass-3 classifier on Colab)
+├── models/                   trained classifiers (local only)
 ├── docs/
 │   ├── how_it_works.md       pipeline, judge passes, metrics, our changes, how to change models/prompts
 │   ├── paper_summary.md      analysis of the paper
@@ -155,6 +231,8 @@ socrate/
 | `recompute_table8.py` | Recomputes the paper's Table 8 from the released judgments (no API calls). |
 | `inspect_dataset.py` | Lists the dataset's subsets, row counts and columns. |
 | `show_replay.py` | Prints one conversation: real context, cut point, generated turns. |
+| `structure_classifier.py` | Trains / evaluates the classifier that can replace the judge's pass 3; `STRUCTURE_CLASSIFIER` makes `run_benchmark.py` use it. |
+| `review_pairs.py` | Side-by-side review of the two prompts for the same tutor and moments, with the judge's reasoning. |
 | `test_gateway.py` | Checks the gateway key and lists the available models. |
 | `test_thinking.py` | Tests which request option turns GLM's hidden reasoning down on the gateway. |
 | `legacy/run_ollama.py` | Superseded by `run_benchmark.py` (kept for reference). |
@@ -187,9 +265,15 @@ our scripts never copy or edit them.
 | GLM (glm-5.3-flash) | plain | 80% | 60% | 70% |
 | GLM (glm-5.3-flash) | scaffolding_rigor | 20% | 60% | 50% |
 | Qwen2.5 3B Instruct (Ollama) | plain | 40% | 40% | 50% |
+| Qwen2.5 3B Instruct (Ollama) | scaffolding_rigor | 60% | 20% | 50% |
 | Llama 3.2 3B Instruct (Ollama) | plain | 40% | 40% | 40% |
+| Llama 3.2 3B Instruct (Ollama) | scaffolding_rigor | 20% | 40% | 30% |
 
-  10 moments give very wide intervals (see the file): these are directions to check on 100 moments, not results.
+  All three are higher = better (O = 1 − over-scaffolding rate). 10 moments give very wide intervals (see the
+  file): these are directions to check on more moments, not results.
+  **Open question:** in the paper the `scaffolding_rigor` prompt improves S and R; here it mostly does not.
+  `scripts/review_pairs.py` puts the two prompts side by side, moment by moment, to find out whether the cause is
+  the tutor, the simulated student or the judge (see "Reviewing conversations" below).
 - **Cost measured on the gateway**: about 68k tokens per moment with GLM as tutor, 39k with a GPU tutor.
   Full run (100 moments × 2 prompts × 3 tutors): about 30M tokens, about 10 hours.
 
