@@ -42,7 +42,9 @@ Usage (from the project folder, venv active):
 
 Environment (.env): EURECOM_API_KEY, EURECOM_BASE_URL; optional VLLM_QWEN_URL,
 VLLM_LLAMA_URL, OLLAMA_BASE_URL, SOCRATE_MODELS (path of models.yaml),
-JUDGE_RAW_LOG, GATEWAY_MAX_TOKENS, JUDGE_CONCURRENCY (parallel judge calls, default 4).
+JUDGE_RAW_LOG, GATEWAY_MAX_TOKENS, JUDGE_CONCURRENCY (parallel judge calls, default 4),
+STRUCTURE_CLASSIFIER (folder of a classifier trained with scripts/structure_classifier.py:
+the judge's pass 3 is then answered by it instead of the LLM).
 """
 
 import json
@@ -95,7 +97,9 @@ def load_registry(path=MODELS_FILE):
     data = yaml.safe_load(open(path, encoding="utf-8"))
     endpoints = {k: {kk: expand_env(vv) for kk, vv in v.items()}
                  for k, v in (data.get("endpoints") or {}).items()}
-    return endpoints, data.get("models") or {}
+    models = {k: {kk: expand_env(vv) for kk, vv in v.items()}
+              for k, v in (data.get("models") or {}).items()}
+    return endpoints, models
 
 
 ENDPOINTS, MODELS = load_registry()
@@ -370,13 +374,52 @@ def log_raw(display_name, key, text, cleaned, info=None):
                             ensure_ascii=False) + "\n")
 
 
+STRUCTURE_CLASSIFIER = os.getenv("STRUCTURE_CLASSIFIER")  # folder of a trained classifier
+_structure_clf = None
+
+
+def facets_from_structure_prompt(prompt):
+    """The action list inside classify_action.md: the '- ...' lines after 'ACTIONS:'."""
+    block = prompt.rsplit("ACTIONS:", 1)[-1].split("# Output Format", 1)[0]
+    return [line.strip()[1:].strip() for line in block.splitlines() if line.strip().startswith("-")]
+
+
+def classify_structure(entries):
+    """Pass 3 ("structure") answered by the trained classifier instead of an LLM.
+
+    Returns exactly what the LLM would: {"scaffolding": "yes"|"no", "rigor": "yes"|"no"}
+    as JSON text, so Ai2's parser (_parse_action_label) is unchanged.
+    """
+    global _structure_clf
+    if _structure_clf is None:
+        from structure_classifier import load_classifier
+        _structure_clf = load_classifier(STRUCTURE_CLASSIFIER)
+        logger.info("structure pass: using classifier %s", STRUCTURE_CLASSIFIER)
+    keys, facet_lists = [], []
+    for entry in entries:
+        key, prompt, _json, _max, _img = client_module._extract_entry(entry)
+        keys.append(key)
+        facet_lists.append(facets_from_structure_prompt(prompt))
+    labels = _structure_clf.predict_labels(facet_lists)
+    out = {}
+    for key, facets, label in zip(keys, facet_lists, labels):
+        text = json.dumps({"scaffolding": "yes" if label in ("scaffolding", "both") else "no",
+                           "rigor": "yes" if label in ("rigor", "both") else "no"})
+        log_raw("scorer_structure", key, text, text, {"source": "classifier", "n_facets": len(facets)})
+        out[key] = {"text": text, "usage": dict(EMPTY_USAGE)}
+    return out
+
+
 def run_batch(client, entries, json_mode=True, **kwargs):
     """Replacement for run_batch(): for our clients, send the judge entries as normal
     requests, JUDGE_CONCURRENCY at a time (the gateway has no batch API).
 
     Returns the same shape as the original: {key: {"text": ..., "usage": ...}}
     (plus "error" for failed entries), so Ai2's parsing works unchanged.
+    With STRUCTURE_CLASSIFIER set, pass 3 ("scorer_structure") uses the classifier.
     """
+    if STRUCTURE_CLASSIFIER and kwargs.get("display_name") == "scorer_structure":
+        return classify_structure(entries)
     if not isinstance(client, OpenAICompatibleClient):
         return _original_run_batch(client, entries, json_mode=json_mode, **kwargs)
     name = kwargs.get("display_name", "batch")
