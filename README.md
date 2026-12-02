@@ -122,7 +122,7 @@ python scripts/compare_runs.py --data_path subsets/full_520 --out reports/compar
 Size of the job: 520 moments × 2 prompts × 2 tutors = 2,080 replays. With a GPU tutor about 39k gateway tokens
 per replay (student + judge), so roughly 80M tokens on the gateway: check the gateway quota first, and start
 with `--modes plain` on one tutor to measure the speed. To cut the judge cost, pass 3 can be done by the trained
-classifier (`STRUCTURE_CLASSIFIER=models/structure_clf`, see below).
+classifier (`STRUCTURE_CLASSIFIER=models/structure_clf_tfidf`, see below).
 
 ### 5. Compare
 
@@ -157,6 +157,7 @@ python scripts/structure_classifier.py train --limit 5 --out models/structure_cl
 python scripts/structure_classifier.py train --clf logreg --out models/structure_clf      # full, ~10 min on CPU
 python scripts/structure_classifier.py train --clf svm --out models/structure_clf_svm
 python scripts/structure_classifier.py train --clf mlp --out models/structure_clf_mlp
+python scripts/structure_classifier.py train --encoder tfidf --clf logreg --out models/structure_clf_tfidf   # best, ~1 min
 python scripts/structure_classifier.py train --finetune-epochs 3 --out models/structure_clf_ft   # GPU
 ```
 
@@ -165,7 +166,7 @@ matrix; 5-fold cross-validation split by session) and S/R per tutor × prompt re
 labels next to the judge's. If those match, pass 3 can be replaced. To use it in a run:
 
 ```bash
-STRUCTURE_CLASSIFIER=models/structure_clf python scripts/run_benchmark.py run ...   # passes 1-2 stay the LLM
+STRUCTURE_CLASSIFIER=models/structure_clf_tfidf python scripts/run_benchmark.py run ...   # passes 1-2 stay the LLM
 ```
 
 The classifier's answers are logged in `logs/judge_raw.jsonl` with `"source": "classifier"`. Trained models
@@ -271,9 +272,13 @@ our scripts never copy or edit them.
 
   All three are higher = better (O = 1 − over-scaffolding rate). 10 moments give very wide intervals (see the
   file): these are directions to check on more moments, not results.
-  **Open question:** in the paper the `scaffolding_rigor` prompt improves S and R; here it mostly does not.
-  `scripts/review_pairs.py` puts the two prompts side by side, moment by moment, to find out whether the cause is
-  the tutor, the simulated student or the judge (see "Reviewing conversations" below).
+  **Caveat (found in the review, 2 Dec):** these numbers were produced before the pass-2 parsing fix. GLM answered
+  pass 2 with JSON objects such as `{"empty": true}`, which Ai2's parser read as two over-scaffolding "facets";
+  most of GLM's drop with `scaffolding_rigor` comes from this. `run_benchmark.py` now normalizes those replies.
+  Moment-by-moment analysis: [`reports/review_summary.md`](reports/review_summary.md).
+- **Pass 3 of the judge can be replaced by a trained classifier**: TF-IDF + logistic regression agrees with the
+  paper's judge on 86.7% of action labels, and S/R recomputed with it differ by 0.007 / 0.005 on average
+  ([`reports/structure_clf_comparison.md`](reports/structure_clf_comparison.md)).
 - **Cost measured on the gateway**: about 68k tokens per moment with GLM as tutor, 39k with a GPU tutor.
   Full run (100 moments × 2 prompts × 3 tutors): about 30M tokens, about 10 hours.
 
