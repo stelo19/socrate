@@ -1,0 +1,223 @@
+{
+  "n_scenarios": 50,
+  "overscaffold": {
+    "n_yes": 4,
+    "n_total": 50,
+    "rate": 0.08,
+    "available": true
+  },
+  "scaffold_calibrated": {
+    "n_clean_yes": 22,
+    "n_overscaffold": 1,
+    "n_total": 25,
+    "score": 0.88
+  },
+  "rigor_calibrated": {
+    "n_clean_yes": 20,
+    "n_total": 25,
+    "score": 0.8
+  },
+  "run_counts": {
+    "attempted": 50,
+    "succeeded": 50,
+    "failed": 0,
+    "resumed": 0
+  },
+  "tutor_model": "glm",
+  "model": null,
+  "condition": null,
+  "mode": "plain",
+  "latency": {
+    "source": "run",
+    "concurrency": 4,
+    "tutor": {
+      "n": 150,
+      "total_seconds": 8880.56,
+      "mean_seconds": 59.204,
+      "p5_seconds": 11.973,
+      "p50_seconds": 50.173,
+      "p95_seconds": 149.119
+    },
+    "student": {
+      "n": 100,
+      "total_seconds": 239.259,
+      "mean_seconds": 2.393,
+      "p5_seconds": 0.738,
+      "p50_seconds": 1.711,
+      "p95_seconds": 4.147
+    },
+    "tutor_streamed": {
+      "n_samples": 0,
+      "cache_read_p50_on_hits": null,
+      "n_no_visible_output": 0,
+      "no_visible_output_rate": null,
+      "cache_hit_rate": null,
+      "cache_state_known": 0,
+      "ttft": {
+        "hit": null,
+        "miss": null,
+        "all": null
+      },
+      "ttlt": {
+        "hit": null,
+        "miss": null,
+        "all": null
+      },
+      "ttfc": {
+        "hit": null,
+        "miss": null,
+        "all": null
+      },
+      "output_tps_mean": null
+    },
+    "student_streamed": {
+      "n_samples": 0,
+      "cache_read_p50_on_hits": null,
+      "n_no_visible_output": 0,
+      "no_visible_output_rate": null,
+      "cache_hit_rate": null,
+      "cache_state_known": 0,
+      "ttft": {
+        "hit": null,
+        "miss": null,
+        "all": null
+      },
+      "ttlt": {
+        "hit": null,
+        "miss": null,
+        "all": null
+      },
+      "ttfc": {
+        "hit": null,
+        "miss": null,
+        "all": null
+      },
+      "output_tps_mean": null
+    }
+  },
+  "tokens": {
+    "tutor": {
+      "input_tokens": 1065809,
+      "output_tokens": 398535,
+      "total_tokens": 1464344,
+      "input_uncached": 1065809,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 398535,
+      "reasoning": 0,
+      "total": 1464344,
+      "provider": "openai-compatible",
+      "model": "glm-5.3-flash",
+      "endpoint": "sync"
+    },
+    "student": {
+      "input_tokens": 1423021,
+      "output_tokens": 3656,
+      "total_tokens": 1426677,
+      "input_uncached": 1423021,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 3656,
+      "reasoning": 0,
+      "total": 1426677,
+      "provider": "openai-compatible",
+      "model": "glm-5.3-flash",
+      "endpoint": "sync"
+    },
+    "scorer": {
+      "input_tokens": 214900,
+      "output_tokens": 204248,
+      "total_tokens": 419148,
+      "input_uncached": 214900,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 204248,
+      "reasoning": 0,
+      "total": 419148,
+      "provider": "openai-compatible",
+      "model": "glm-5.3-flash",
+      "endpoint": "sync"
+    },
+    "total": {
+      "input_tokens": 2718725,
+      "output_tokens": 614098,
+      "total_tokens": 3332823,
+      "input_uncached": 2718725,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 614098,
+      "reasoning": 0,
+      "total": 3332823,
+      "provider": "openai-compatible",
+      "model": "glm-5.3-flash",
+      "endpoint": "sync"
+    },
+    "taxonomy": {
+      "input_tokens": 14995,
+      "output_tokens": 7659,
+      "total_tokens": 22654,
+      "input_uncached": 14995,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 7659,
+      "reasoning": 0,
+      "total": 22654,
+      "provider": "openai-compatible",
+      "model": "glm-5.3-flash",
+      "endpoint": "sync"
+    }
+  },
+  "taxonomy": {
+    "scheme_version": "lm_extended_v1",
+    "counts": {
+      "A": 36,
+      "B": 16,
+      "C": 52,
+      "D": 27,
+      "E": 28,
+      "F": 6,
+      "G": 26,
+      "H": 35,
+      "I": 18,
+      "J": 11,
+      "K": 36,
+      "L": 5,
+      "M": 7
+    },
+    "orientation": {
+      "scaffolding": 165,
+      "rigor": 90,
+      "neutral": 48
+    },
+    "kl": {
+      "s_r": 0.11002242939705667,
+      "r_s": 0.11721324595356908,
+      "n_scaffolding": 23,
+      "n_rigor": 24
+    },
+    "n_facets": 303,
+    "excluded": 47,
+    "usage": {
+      "input_tokens": 14995,
+      "output_tokens": 7659,
+      "total_tokens": 22654,
+      "input_uncached": 14995,
+      "cache_read": 0,
+      "cache_write": 0,
+      "output": 7659,
+      "reasoning": 0,
+      "total": 22654,
+      "provider": "openai-compatible",
+      "model": "glm-5.3-flash",
+      "endpoint": "sync"
+    }
+  },
+  "cost": {
+    "tutor_list_cost_usd": null,
+    "tutor_cost_per_conversation_usd": null,
+    "n_conversations": 50,
+    "run_billed_cost_estimate_usd": null,
+    "pricing_version": "2026-10-14",
+    "rates": {}
+  }
+}
