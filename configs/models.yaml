@@ -57,6 +57,19 @@ models:
     model: meta-llama/Llama-3.1-8B-Instruct
     max_tokens: 2048
 
+  # --- Helix local checkpoints (paths supplied in the Slurm submission) -------
+  qwen3.5-27b-hf:
+    backend: transformers
+    model: ${QWEN35_27B_MODEL_PATH}
+    local_files_only: true
+    max_tokens: 2048
+    enable_thinking: false
+  gemma-4-31b-it-hf:
+    backend: transformers
+    model: ${GEMMA4_31B_IT_MODEL_PATH}
+    local_files_only: true
+    max_tokens: 2048
+
   # --- small models for testing the pipeline on a laptop ----------------------
   qwen-tiny-hf:
     backend: transformers

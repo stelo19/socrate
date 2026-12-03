@@ -93,9 +93,15 @@ def expand_env(value):
 
 def load_registry(path=MODELS_FILE):
     data = yaml.safe_load(open(path, encoding="utf-8"))
-    endpoints = {k: {kk: expand_env(vv) for kk, vv in v.items()}
-                 for k, v in (data.get("endpoints") or {}).items()}
-    return endpoints, data.get("models") or {}
+    endpoints = {
+        name: {key: expand_env(value) for key, value in spec.items()}
+        for name, spec in (data.get("endpoints") or {}).items()
+    }
+    models = {
+        name: {key: expand_env(value) for key, value in spec.items()}
+        for name, spec in (data.get("models") or {}).items()
+    }
+    return endpoints, models
 
 
 ENDPOINTS, MODELS = load_registry()
@@ -239,21 +245,32 @@ class TransformersClient:
     _cache = {}
     _lock = threading.Lock()
 
-    def __init__(self, model, max_tokens_cap=1024, enable_thinking=None):
+    def __init__(self, model, max_tokens_cap=1024, enable_thinking=None,
+                 local_files_only=False):
+        if local_files_only:
+            model_path = Path(model).expanduser()
+            if not model_path.is_dir():
+                raise FileNotFoundError(
+                    f"local model path is not a directory: {model_path}"
+                )
+            model = str(model_path)
         self.model = model
         self.max_tokens_cap = max_tokens_cap
         self.enable_thinking = enable_thinking
-        if model not in TransformersClient._cache:
+        cache_key = (model, local_files_only)
+        if cache_key not in TransformersClient._cache:
             import torch
             from transformers import AutoModelForCausalLM, AutoTokenizer
 
             logger.info("loading %s with transformers ...", model)
-            tok = AutoTokenizer.from_pretrained(model)
+            tok = AutoTokenizer.from_pretrained(
+                model, local_files_only=local_files_only)
             mdl = AutoModelForCausalLM.from_pretrained(
                 model, torch_dtype="auto",
-                device_map="auto" if torch.cuda.is_available() else None)
-            TransformersClient._cache[model] = (tok, mdl)
-        self.tokenizer, self.hf_model = TransformersClient._cache[model]
+                device_map="auto" if torch.cuda.is_available() else None,
+                local_files_only=local_files_only)
+            TransformersClient._cache[cache_key] = (tok, mdl)
+        self.tokenizer, self.hf_model = TransformersClient._cache[cache_key]
 
     def generate(self, prompt, *, cacheable_prefix=None, max_tokens=0, **_ignored):
         content = (cacheable_prefix or "") + prompt
@@ -282,12 +299,19 @@ def build_client(name):
     """Client for a model name from models.yaml."""
     spec = MODELS[name]
     cap = spec.get("max_tokens")
+    if not isinstance(cap, int):
+        cap = 1024
     if spec.get("backend") == "transformers":
-        return TransformersClient(spec["model"], cap or 1024, spec.get("enable_thinking"))
+        enable_thinking = spec.get("enable_thinking")
+        if not isinstance(enable_thinking, bool):
+            enable_thinking = None
+        return TransformersClient(
+            spec["model"], cap, enable_thinking,
+            spec.get("local_files_only") is True)
     ep = ENDPOINTS[spec["endpoint"]]
     return OpenAICompatibleClient(spec["model"], spec.get("base_url") or ep.get("base_url"),
                                   ep.get("api_key"), cap, spec.get("extra_body"),
-                                  spec.get("reasoning", False))
+                                  spec.get("reasoning") is True)
 
 
 # ---------------------------------------------------------------- tutor & student
