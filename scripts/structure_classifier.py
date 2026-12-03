@@ -256,6 +256,12 @@ def load_classifier(folder: str | Path):
 # Optional: fine-tune Sentence-BERT end to end (GPU recommended)
 # ---------------------------------------------------------------------------
 
+def embedding_dim(model) -> int:
+    """Sentence-embedding size; the method was renamed in newer sentence-transformers."""
+    fn = getattr(model, "get_embedding_dimension", None) or model.get_sentence_embedding_dimension
+    return fn()
+
+
 class FineTunedClassifier:
     """Sentence-BERT + linear 2-output head, trained together with BCE loss."""
 
@@ -269,7 +275,7 @@ class FineTunedClassifier:
         from sentence_transformers import SentenceTransformer
         device = "cuda" if torch.cuda.is_available() else "cpu"
         self.model = SentenceTransformer(self.encoder_name, device=device)
-        dim = self.model.get_sentence_embedding_dimension()
+        dim = embedding_dim(self.model)
         self.head = torch.nn.Linear(dim, 2).to(device)
         params = list(self.model.parameters()) + list(self.head.parameters())
         opt = torch.optim.AdamW(params, lr=self.lr)
@@ -282,7 +288,8 @@ class FineTunedClassifier:
             for i in range(0, len(data), self.batch_size):
                 batch = data[i:i + self.batch_size]
                 feats = self.model.tokenize([t for t, _ in batch])
-                feats = {k: v.to(device) for k, v in feats.items()}
+                # newer sentence-transformers also put non-tensor entries in the batch dict
+                feats = {k: (v.to(device) if hasattr(v, "to") else v) for k, v in feats.items()}
                 emb = self.model(feats)["sentence_embedding"]
                 logits = self.head(emb)
                 target = torch.tensor([y for _, y in batch], dtype=torch.float, device=device)
@@ -320,7 +327,7 @@ class FineTunedClassifier:
         from sentence_transformers import SentenceTransformer
         obj = cls(str(folder / "finetuned" / "encoder"), epochs=0)
         obj.model = SentenceTransformer(str(folder / "finetuned" / "encoder"))
-        obj.head = torch.nn.Linear(obj.model.get_sentence_embedding_dimension(), 2)
+        obj.head = torch.nn.Linear(embedding_dim(obj.model), 2)
         obj.head.load_state_dict(torch.load(folder / "finetuned" / "head.pt", map_location="cpu"))
         obj.head.to(obj.model.device)
         return obj
