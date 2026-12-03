@@ -1,5 +1,13 @@
 # Review: plain vs scaffolding_rigor on the pilot (10 moments, 19 Nov 2026)
 
+> **Update, 3 Dec 2026 — runs on 50 moments with the fixed parser** (`reports/comparison_subset_50.md`).
+> The bug measured on the judge log: 54 of 736 pass-2 replies (7.3%) were objects with no list such as
+> `{"empty": true}` (`scripts/count_decompose_artifacts.py`). With the fix, plain → scaffolding_rigor:
+> GLM S 0.88 → 0.84, R 0.80 → 0.84, O 0.92 → 1.00 (the reversal is gone, as predicted below);
+> Llama 3B S 0.36 → 0.52, R 0.32 → 0.24, O 0.44 → 0.48 (mixed);
+> Qwen 3B S 0.40 → 0.12, R 0.16 → 0.04, O 0.54 → 0.30 (a real drop, consistent with the causes found here).
+> The analysis below is on the 10-moment pilot of 19 Nov, judged before the fix.
+
 Runs: `results/<tutor>_{plain,scaffolding_rigor}_pilot_10_20261119`, student and judge `glm-5.3-flash` on the
 EURECOM gateway. Side-by-side files made with `scripts/review_pairs.py` (conversations in `export/review/`,
 private; labels only in `reports/review_<tutor>_pilot_10_20261119.csv`). Every pair was read in full.
