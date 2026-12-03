@@ -19,6 +19,12 @@ endpoints:
   vllm_llama:                    # vLLM server for Llama  (second port)
     base_url: ${VLLM_LLAMA_URL:-http://localhost:8001/v1}
     api_key: EMPTY
+  vllm_qwen36:                   # vLLM server for Qwen 3.6 (EURECOM GPU machines)
+    base_url: ${VLLM_QWEN36_URL:-http://localhost:8002/v1}
+    api_key: ${VLLM_API_KEY:-EMPTY}
+  vllm_gemma4:                   # vLLM server for Gemma 4 (EURECOM GPU machines)
+    base_url: ${VLLM_GEMMA4_URL:-http://localhost:8003/v1}
+    api_key: ${VLLM_API_KEY:-EMPTY}
   ollama:                        # local Ollama (quick tests on a laptop)
     base_url: ${OLLAMA_BASE_URL:-http://localhost:11434/v1}
     api_key: ollama
@@ -44,6 +50,19 @@ models:
   llama-3.1-8b:
     endpoint: vllm_llama
     model: meta-llama/Llama-3.1-8B-Instruct                         # gated: accept the licence on HF
+    max_tokens: 2048
+
+  # --- EURECOM machines (Pasquale): newer open models, all 520 moments ----------
+  # The model name must be the one the vLLM server was started with
+  # ("vllm serve <name>"); override it in .env if a different size is served.
+  qwen3.6:
+    endpoint: vllm_qwen36
+    model: ${QWEN36_MODEL:-Qwen/Qwen3.6-27B}                         # or Qwen/Qwen3.6-35B-A3B
+    max_tokens: 2048
+    extra_body: {chat_template_kwargs: {enable_thinking: false}}   # answer directly, as qwen3-8b
+  gemma4:
+    endpoint: vllm_gemma4
+    model: ${GEMMA4_MODEL:-google/gemma-4-31B-it}                    # or google/gemma-4-26B-A4B-it
     max_tokens: 2048
 
   # --- same models without a server (slower; needs a GPU for 8B) --------------

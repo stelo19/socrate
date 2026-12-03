@@ -42,7 +42,9 @@ Usage (from the project folder, venv active):
 
 Environment (.env): EURECOM_API_KEY, EURECOM_BASE_URL; optional VLLM_QWEN_URL,
 VLLM_LLAMA_URL, OLLAMA_BASE_URL, SOCRATE_MODELS (path of models.yaml),
-JUDGE_RAW_LOG, GATEWAY_MAX_TOKENS, JUDGE_CONCURRENCY (parallel judge calls, default 4).
+JUDGE_RAW_LOG, GATEWAY_MAX_TOKENS, JUDGE_CONCURRENCY (parallel judge calls, default 4),
+STRUCTURE_CLASSIFIER (folder of a classifier trained with scripts/structure_classifier.py:
+the judge's pass 3 is then answered by it instead of the LLM).
 """
 
 import json
@@ -95,7 +97,9 @@ def load_registry(path=MODELS_FILE):
     data = yaml.safe_load(open(path, encoding="utf-8"))
     endpoints = {k: {kk: expand_env(vv) for kk, vv in v.items()}
                  for k, v in (data.get("endpoints") or {}).items()}
-    return endpoints, data.get("models") or {}
+    models = {k: {kk: expand_env(vv) for kk, vv in v.items()}
+              for k, v in (data.get("models") or {}).items()}
+    return endpoints, models
 
 
 ENDPOINTS, MODELS = load_registry()
@@ -370,13 +374,107 @@ def log_raw(display_name, key, text, cleaned, info=None):
                             ensure_ascii=False) + "\n")
 
 
+STRUCTURE_CLASSIFIER = os.getenv("STRUCTURE_CLASSIFIER")  # folder of a trained classifier
+_structure_clf = None
+
+
+def facets_from_structure_prompt(prompt):
+    """The action list inside classify_action.md: the '- ...' lines after 'ACTIONS:'."""
+    block = prompt.rsplit("ACTIONS:", 1)[-1].split("# Output Format", 1)[0]
+    return [line.strip()[1:].strip() for line in block.splitlines() if line.strip().startswith("-")]
+
+
+def classify_structure(entries):
+    """Pass 3 ("structure") answered by the trained classifier instead of an LLM.
+
+    Returns exactly what the LLM would: {"scaffolding": "yes"|"no", "rigor": "yes"|"no"}
+    as JSON text, so Ai2's parser (_parse_action_label) is unchanged.
+    """
+    global _structure_clf
+    if _structure_clf is None:
+        from structure_classifier import load_classifier
+        _structure_clf = load_classifier(STRUCTURE_CLASSIFIER)
+        logger.info("structure pass: using classifier %s", STRUCTURE_CLASSIFIER)
+    keys, facet_lists = [], []
+    for entry in entries:
+        key, prompt, _json, _max, _img = client_module._extract_entry(entry)
+        keys.append(key)
+        facet_lists.append(facets_from_structure_prompt(prompt))
+    labels = _structure_clf.predict_labels(facet_lists)
+    out = {}
+    for key, facets, label in zip(keys, facet_lists, labels):
+        text = json.dumps({"scaffolding": "yes" if label in ("scaffolding", "both") else "no",
+                           "rigor": "yes" if label in ("rigor", "both") else "no"})
+        log_raw("scorer_structure", key, text, text, {"source": "classifier", "n_facets": len(facets)})
+        out[key] = {"text": text, "usage": dict(EMPTY_USAGE)}
+    return out
+
+
+def _find_facet_lists(value):
+    """Collect every list of facets inside a parsed reply (nested dicts and
+    JSON-encoded strings included)."""
+    if isinstance(value, list):
+        return [value]
+    if isinstance(value, str) and value.strip().startswith(("[", "{")):
+        try:
+            return _find_facet_lists(json.loads(value))
+        except json.JSONDecodeError:
+            return []
+    if isinstance(value, dict):
+        return [lst for v in value.values() for lst in _find_facet_lists(v)]
+    return []
+
+
+def _is_sentence(text):
+    return isinstance(text, str) and len(text) >= 20 and " " in text.strip()
+
+
+def normalize_decompose(text):
+    """Turn a pass-2 (decompose) reply into a bare JSON array of facet strings.
+
+    With response_format json_object the judge must answer with an object, and
+    Ai2's _coerce_facets turns an object without a list value into facets made
+    of its keys and values: {"empty": true} became the two over-scaffolding
+    "facets" "empty" and "True". Here we keep any list found in the reply
+    (also nested or JSON-encoded), keep a key/value "cram" only when it is made
+    of real sentences, and otherwise return an empty list.
+    Returns (normalized_text, changed).
+    """
+    try:
+        parsed = json.loads(text) if text.strip() else []
+    except json.JSONDecodeError:
+        match = re.search(r"\[.*\]", text, re.DOTALL)
+        try:
+            parsed = json.loads(match.group(0)) if match else []
+        except json.JSONDecodeError:
+            parsed = []
+    if isinstance(parsed, list):
+        facets = parsed
+    elif isinstance(parsed, dict):
+        lists = _find_facet_lists(parsed)
+        if lists:
+            facets = [item for lst in lists for item in lst]
+        else:
+            cram = [x for kv in parsed.items() for x in kv]
+            facets = cram if cram and all(_is_sentence(x) for x in cram) else []
+    else:
+        facets = []
+    facets = [str(f).strip() for f in facets
+              if isinstance(f, str) and f.strip() and f.strip() not in ("[]", "None", "null")]
+    normalized = json.dumps(facets, ensure_ascii=False)
+    return normalized, normalized != text.strip()
+
+
 def run_batch(client, entries, json_mode=True, **kwargs):
     """Replacement for run_batch(): for our clients, send the judge entries as normal
     requests, JUDGE_CONCURRENCY at a time (the gateway has no batch API).
 
     Returns the same shape as the original: {key: {"text": ..., "usage": ...}}
     (plus "error" for failed entries), so Ai2's parsing works unchanged.
+    With STRUCTURE_CLASSIFIER set, pass 3 ("scorer_structure") uses the classifier.
     """
+    if STRUCTURE_CLASSIFIER and kwargs.get("display_name") == "scorer_structure":
+        return classify_structure(entries)
     if not isinstance(client, OpenAICompatibleClient):
         return _original_run_batch(client, entries, json_mode=json_mode, **kwargs)
     name = kwargs.get("display_name", "batch")
@@ -389,6 +487,10 @@ def run_batch(client, entries, json_mode=True, **kwargs):
             resp = client.generate(prompt, cacheable_prefix=prefix, max_tokens=max_tokens,
                                    json_mode=entry_json and json_mode)
             cleaned = strip_code_fence(resp.text)
+            if name == "scorer_decompose":
+                cleaned, changed = normalize_decompose(cleaned)
+                if changed:
+                    resp.info = {**(resp.info or {}), "decompose_normalized": True}
             log_raw(name, key, resp.text, cleaned, resp.info)
             result = {"text": cleaned, "usage": resp.usage}
         except Exception as exc:  # noqa: BLE001 -- the scorer handles failed entries
