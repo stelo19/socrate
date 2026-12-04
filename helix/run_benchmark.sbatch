@@ -10,6 +10,8 @@
 #SBATCH --gres=gpu:h200:1
 #SBATCH --output=/users/%u/socrate-logs/%x-%j.out
 #SBATCH --error=/users/%u/socrate-logs/%x-%j.err
+#SBATCH --mail-user=pasquale.lisena@eurecom.fr
+#SBATCH --mail-type=END,FAIL
 
 set -euo pipefail
 source /usr/share/Modules/init/bash
