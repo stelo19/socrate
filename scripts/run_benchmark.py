@@ -325,6 +325,23 @@ def resolve_student(student_id=None):
 
 
 conversation.resolve_tutor = resolve_tutor
+
+# Extra tutor prompts kept in this repo (prompts/tutor/<mode>.txt), used as new
+# --modes values without touching Ai2's package. Ai2's own modes are unchanged.
+import tutormoments.tutor as tutor_module  # noqa: E402
+
+LOCAL_TUTOR_PROMPTS = ROOT / "prompts" / "tutor"
+_ai2_load_template = tutor_module._load_template
+
+
+def _load_template(filename):
+    local = LOCAL_TUTOR_PROMPTS / filename
+    if local.exists():
+        return local.read_text(encoding="utf-8").strip()
+    return _ai2_load_template(filename)
+
+
+tutor_module._load_template = _load_template
 conversation.resolve_student = resolve_student
 
 
