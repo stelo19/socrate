@@ -254,6 +254,8 @@ socrate/
 | `review_pairs.py` | Side-by-side review of the two prompts for the same tutor and moments, with the judge's reasoning. |
 | `test_gateway.py` | Checks the gateway key and lists the available models. |
 | `test_thinking.py` | Tests which request option turns GLM's hidden reasoning down on the gateway. |
+| `estimate_gpt6_cost.py` | Prices a full run with an OpenAI model as tutor or judge, from the tokens measured in run folders (no assumed values). |
+| `rescore_gpu_runs.py` | Recomputes S/R/O of runs judged before the pass-2 fix, with the parsing artifacts removed. |
 | `legacy/run_ollama.py` | Superseded by `run_benchmark.py` (kept for reference). |
 
 ## Where the prompts are
@@ -272,6 +274,9 @@ All prompts are Ai2's files, in the submodule (links at the pinned commit):
 
 Locally they are under `tutormoments/src/tutormoments/prompts/`. They are loaded by the installed package, so
 our scripts never copy or edit them.
+
+Our own tutor prompts live in [`prompts/tutor/`](prompts/tutor/) and are used with `--modes <file name>`:
+`scaffolding_rigor_plus` is the third prompt ([`reports/third_prompt_and_ml_demo.md`](reports/third_prompt_and_ml_demo.md)).
 
 ## Results so far
 
@@ -297,6 +302,13 @@ our scripts never copy or edit them.
 - **Pass 3 of the judge can be replaced by a trained classifier**: TF-IDF + logistic regression agrees with the
   paper's judge on 86.7% of action labels, and S/R recomputed with it differ by 0.007 / 0.005 on average
   ([`reports/structure_clf_comparison.md`](reports/structure_clf_comparison.md)).
+- **Large open tutors on the EURECOM GPUs** (Gemma 4 31B, Qwen 3.5 27B, 100 moments): `scaffolding_rigor`
+  raises rigor for both, as in the paper ([`reports/eurecom_gpu_runs_subset100.md`](reports/eurecom_gpu_runs_subset100.md)).
+- **Third prompt `scaffolding_rigor_plus`**: same scores as the paper's prompts with GLM on 50 moments
+  (S 0.88, R 0.84, O 0.94); two machine-learning lessons written by us run with the 3 prompts
+  ([`reports/third_prompt_and_ml_demo.md`](reports/third_prompt_and_ml_demo.md)).
+- **Cost of GPT-6 as tutor or judge**, from measured tokens: full run $47–68 with Sol, $188–273 with Astra
+  ([`reports/gpt6_cost_estimate.md`](reports/gpt6_cost_estimate.md)).
 - **Cost measured on the gateway**: about 68k tokens per moment with GLM as tutor, 39k with a GPU tutor.
   Full run (100 moments × 2 prompts × 3 tutors): about 30M tokens, about 10 hours.
 
