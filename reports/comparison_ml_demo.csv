@@ -1,0 +1,4 @@
+run,tutor,prompt,student,judge,n,n_sessions,S,S_lo,S_hi,R,R_lo,R_hi,O,O_lo,O_hi,judge_tokens
+glm_plain_ml_demo_20261213,glm,plain,glm-student,glm-5.3-flash,2,2,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,21626
+glm_scaffolding_rigor_ml_demo_20261213,glm,scaffolding_rigor,glm-student,glm-5.3-flash,2,2,0.0,0.0,0.0,1.0,1.0,1.0,1.0,1.0,1.0,20329
+glm_scaffolding_rigor_plus_ml_demo_20261213,glm,scaffolding_rigor_plus,glm-student,glm-5.3-flash,2,2,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,15536
