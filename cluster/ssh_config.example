@@ -1,0 +1,17 @@
+# Copy the blocks you need into ~/.ssh/config (create it with: touch ~/.ssh/config && chmod 600 ~/.ssh/config)
+# The private key stays in ~/.ssh and never goes into Git, Drive or chat.
+
+Host d2k
+    HostName d2k.eurecom.fr
+    User stefanol
+    IdentityFile ~/.ssh/id_ed25519
+    IdentitiesOnly yes
+    ServerAliveInterval 60
+
+# robinson: hostname and user still to be given by Thibault Ehrhart
+# Host robinson
+#     HostName TODO
+#     User stefanol
+#     IdentityFile ~/.ssh/id_ed25519
+#     IdentitiesOnly yes
+#     ProxyJump d2k        # only if robinson is reachable only through d2k (to confirm)
