@@ -1,0 +1,28 @@
+# Benchmark config: GPT-6 Luna (OpenAI API, key OPENAI_API_KEY in .env) as tutor AND judge.
+# Same as socrate_config.yaml except:
+#   - tutor arm gpt-6-luna-none, as in Ai2's default_config.yaml (reasoning: none)
+#   - scorer and taxonomy: gpt-6-luna with reasoning none (instead of GLM on the gateway)
+# The simulated student stays GLM (glm-student), like in all our runs.
+# Ai2's published results for this arm used Claude Opus as student and judge:
+# they are a reference, not a direct comparison.
+# Run with:  python scripts/run_benchmark.py run --config configs/openai_luna.yaml --tutors gpt-6-luna-none ...
+
+dataset:
+  id: allenai/tutormoments-preview
+  revision: 3bb0c104d65e29facffca7ba864ef10fa22d0e78
+  config: moments
+
+providers:
+  openai: { env: OPENAI_API_KEY }
+
+benchmark_models:
+  gpt-6-luna-none: { model: gpt-6-luna, reasoning: none, condition: none }
+
+student:  { model: glm-student, mode: oracle }
+scorer:   { model: gpt-6-luna, reasoning: none }
+taxonomy: { model: gpt-6-luna, reasoning: none, batch_size: 50 }
+
+defaults:  { trials: 1, max_turns: 5 }
+retry:     { max_retries: 5, base_delay: 5 }
+batch:     { timeout: 86400 }
+execution: { replay_concurrency: 4, max_student_concurrency: 4 }
