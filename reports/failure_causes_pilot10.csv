@@ -1,0 +1,7 @@
+cause,glm,llama3.2-3b,qwen2.5-3b,total
+(a) tutor really worse,1,12,7,20
+(b) wrong label / pass-2 actions not describing the conversation,0,1,1,2
+(c*) parsing artifact in pass 2,6,0,2,8
+(c) questionable over-scaffolding flag,0,0,1,1
+(d) odd simulated student,0,0,0,0
+(e) empty / truncated / wrong format,2,0,1,3

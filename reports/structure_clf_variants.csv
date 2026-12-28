@@ -1,0 +1,5 @@
+variant,acc_scaff,kappa_scaff,acc_rigor,kappa_rigor,same_label_pct,mean_dS,mean_dR,time_s
+MiniLM + logistic regression,0.916,0.741,0.883,0.765,80.3,0.015,0.007,358
+MiniLM + linear SVM,0.918,0.747,0.886,0.770,80.7,0.015,0.006,329
+MiniLM + MLP,0.926,0.746,0.885,0.769,81.5,0.007,0.007,578
+TF-IDF + logistic regression,0.939,0.803,0.927,0.852,86.7,0.007,0.005,60
