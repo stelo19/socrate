@@ -1,0 +1,5 @@
+tutor,tutor_id,prompt,n,S,R,O,judge,student,code_commit,run_id,judge_fix
+Gemma 4 31B,gemma-4-31b-it-hf,plain,100,0.76,0.56,0.8,glm-5.3-flash,glm-student,6d476df,gemma-4-31b-it-hf_plain_subset_100_20261204,no
+Gemma 4 31B,gemma-4-31b-it-hf,scaffolding_rigor,100,0.74,0.82,0.89,glm-5.3-flash,glm-student,6d476df,gemma-4-31b-it-hf_scaffolding_rigor_subset_100_20261204,no
+Qwen3.5-27B (per config),qwen3.5-27b-hf,plain,96,0.4898,0.234,0.4583,glm-5.3-flash,glm-student,6d476df,qwen3.5-27b-hf_plain_subset_100_20261204,no
+Qwen3.5-27B (per config),qwen3.5-27b-hf,scaffolding_rigor,100,0.74,0.66,0.72,glm-5.3-flash,glm-student,6d476df,qwen3.5-27b-hf_scaffolding_rigor_subset_100_20261204,no
