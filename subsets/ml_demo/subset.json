@@ -1,0 +1,12 @@
+{
+  "dataset": "handwritten synthetic ML tutoring moments (not real students)",
+  "n": 2,
+  "by_dimension": {
+    "scaffolding": 1,
+    "rigor": 1
+  },
+  "ids": [
+    "ml_demo:synthetic-1__hum_11_19",
+    "ml_demo:synthetic-2__hum_9_17"
+  ]
+}

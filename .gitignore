@@ -26,3 +26,11 @@ export/
 
 # run logs
 *.log
+
+# trained classifiers (share the folder, do not commit)
+models/
+
+# LaTeX report: kept local, not in Git
+report/
+# AI-usage record: kept local, not in Git
+docs/ai_usage/
