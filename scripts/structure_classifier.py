@@ -366,12 +366,14 @@ def agreement_report(examples, pred_yn) -> dict:
         rep[name] = {
             "accuracy": float((y == p).mean()),
             "f1_yes": float(f1_score(y, p, zero_division=0)),
+            "f1_macro": float(f1_score(y, p, average="macro", zero_division=0)),
             "kappa": float(cohen_kappa_score(y, p)) if len(set(y)) > 1 or len(set(p)) > 1 else None,
             "judge_yes_rate": float(y.mean()), "clf_yes_rate": float(p.mean()),
         }
     gold = [e["label"] for e in examples]
     pred = [YES_NO_TO_LABEL[("yes" if a else "no", "yes" if b else "no")] for a, b in pred_yn]
     rep["action_label_accuracy"] = float(np.mean([g == p for g, p in zip(gold, pred)]))
+    rep["action_label_f1_macro"] = float(f1_score(gold, pred, average="macro", zero_division=0))
     confusion = defaultdict(Counter)
     for g, p in zip(gold, pred):
         confusion[g][p] += 1
@@ -432,15 +434,16 @@ def write_report(path: Path, args, rep, table, n, seconds):
         "",
         "## Agreement with the paper's judge",
         "",
-        "| Label | Accuracy | F1 (yes) | Cohen's kappa | Judge says yes | Classifier says yes |",
-        "|---|---|---|---|---|---|",
+        "| Label | Accuracy | F1 (yes) | Macro-F1 | Cohen's kappa | Judge says yes | Classifier says yes |",
+        "|---|---|---|---|---|---|---|",
     ]
     for name in ("scaffolding", "rigor"):
         r = rep[name]
-        lines.append(f"| {name} | {f(r['accuracy'])} | {f(r['f1_yes'])} | {f(r['kappa'])} | "
+        lines.append(f"| {name} | {f(r['accuracy'])} | {f(r['f1_yes'])} | {f(r['f1_macro'])} | {f(r['kappa'])} | "
                      f"{f(r['judge_yes_rate'])} | {f(r['clf_yes_rate'])} |")
     lines += ["", f"Final action label (scaffolding / rigor / both / neither) identical: "
-              f"**{rep['action_label_accuracy']:.1%}**", "",
+              f"**{rep['action_label_accuracy']:.1%}** (macro-F1 over the 4 labels: "
+              f"{rep['action_label_f1_macro']:.3f})", "",
               "Confusion (rows: judge, columns: classifier):", "",
               "| judge \\ clf | " + " | ".join(LABELS) + " |", "|---" * (len(LABELS) + 1) + "|"]
     for g in LABELS:
